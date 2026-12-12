@@ -1,27 +1,35 @@
 #pragma once
 #include "Game.hpp"
-#include <termios.h>
 #include "Types.hpp"
 
-class ConsoleUI
-{
+#ifdef _WIN32
+    #include <windows.h>
+#else
+    #include <termios.h>
+#endif
+
+class ConsoleUI {
 public:
     ConsoleUI();
     ~ConsoleUI();
 
-    int getWidth() const;
-    int getHeight() const;
-
-    void log() const;
-    void render(const Game &game) const;
-    
+    void render(const Game& game) const;
+    void clear() const;
     Action readAction() const;
 
-private:
-    termios origTermios_;
-    int width_;
-    int height_;
+    int getWidth() const;
+    int getHeight() const;
+    void log() const;
 
-    void clear() const;
+private:
+#ifdef _WIN32
+    DWORD origOutMode_ = 0;
+    DWORD origInMode_ = 0;
+#else
+    termios origTermios_{};
+#endif
+    int width_ = 80;
+    int height_ = 24;
+
     void updateSize();
 };

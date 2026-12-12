@@ -2,19 +2,37 @@
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
-#include <unistd.h>
-#include <sys/ioctl.h>
 #include <cstring>
+
+#ifdef _WIN32
+    #include <conio.h>
+#else
+    #include <unistd.h>
+    #include <sys/ioctl.h>
+#endif
 
 ConsoleUI::ConsoleUI()
 {
-    updateSize();
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
 
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
+
+    GetConsoleMode(hOut, &origOutMode_);
+    GetConsoleMode(hIn, &origInMode_);
+
+    SetConsoleMode(hOut, origOutMode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+    SetConsoleMode(hIn, origInMode_ & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT));
+#else
     tcgetattr(STDIN_FILENO, &origTermios_);
     termios raw = origTermios_;
     raw.c_lflag &= ~(ECHO | ICANON);
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
+#endif
 
+    updateSize();
     std::cout << "\033[?1049h\033[?25l" << std::flush;
 }
 
@@ -22,7 +40,12 @@ ConsoleUI::~ConsoleUI()
 {
     std::cout << "\033[?25h\033[?1049l" << std::flush;
 
+#ifdef _WIN32
+    SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), origOutMode_);
+    SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), origInMode_);
+#else
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &origTermios_);
+#endif
 }
 
 void ConsoleUI::clear() const
@@ -139,13 +162,26 @@ void ConsoleUI::render(const Game &game) const
 
 void ConsoleUI::updateSize()
 {
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi))
+    {
+        int cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+        int rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+        if (cols > 0 && rows > 0)
+        {
+            width_ = cols;
+            height_ = rows;
+        }
+    }
+#else
     winsize w{};
-
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0 && w.ws_col > 0 && w.ws_row > 0)
     {
         width_ = w.ws_col;
         height_ = w.ws_row;
     }
+#endif
 }
 
 int ConsoleUI::getHeight() const
@@ -160,81 +196,88 @@ int ConsoleUI::getWidth() const
 
 void ConsoleUI::log() const
 {
-    int width_ = getWidth();
-    int height_ = getHeight();
     std::cout << height_ << "  - " << width_;
 }
 
 Action ConsoleUI::readAction() const
 {
+#ifdef _WIN32
+    int ch = _getch();
+
+    if (ch == 27)
+        return Action::Quit;
+    if (ch == '\r' || ch == '\n')
+        return Action::Select;
+
+    // Стрелки в Windows (_getch возвращает 0 или 224, затем код стрелки)
+    if (ch == 0 || ch == 224)
+    {
+        int arrow = _getch();
+        switch (arrow)
+        {
+        case 72: return Action::MoveUp;
+        case 80: return Action::MoveDown;
+        case 75: return Action::MoveLeft;
+        case 77: return Action::MoveRight;
+        default: return Action::None;
+        }
+    }
+
+    switch (ch)
+    {
+    case 'w': case 'W': return Action::MoveUp;
+    case 's': case 'S': return Action::MoveDown;
+    case 'a': case 'A': return Action::MoveLeft;
+    case 'd': case 'D': return Action::MoveRight;
+    case 'r': case 'R': return Action::Restart;
+    }
+
+    return Action::None;
+#else
     char buf[8] = {0};
     ssize_t n = read(STDIN_FILENO, buf, sizeof(buf) - 1);
 
     if (n <= 0)
-    {
         return Action::None;
-    }
 
     if (n == 1 && buf[0] == 27)
-    {
         return Action::Quit;
-    }
 
     if (n == 1 && (buf[0] == '\n' || buf[0] == '\r'))
-    {
         return Action::Select;
-    }
 
     if (n == 1)
     {
         switch (buf[0])
         {
-        case 'w':
-        case 'W':
-            return Action::MoveUp;
-        case 's':
-        case 'S':
-            return Action::MoveDown;
-        case 'a':
-        case 'A':
-            return Action::MoveLeft;
-        case 'd':
-        case 'D':
-            return Action::MoveRight;
-        case 'r':
-        case 'R':
-            return Action::Restart;
+        case 'w': case 'W': return Action::MoveUp;
+        case 's': case 'S': return Action::MoveDown;
+        case 'a': case 'A': return Action::MoveLeft;
+        case 'd': case 'D': return Action::MoveRight;
+        case 'r': case 'R': return Action::Restart;
         }
     }
 
     if (n == 2)
     {
-        if (std::strncmp(buf, "ц", 2) == 0 || std::strncmp(buf, "Ц", 2) == 0)
-            return Action::MoveUp;
-        if (std::strncmp(buf, "ы", 2) == 0 || std::strncmp(buf, "Ы", 2) == 0)
-            return Action::MoveDown;
-        if (std::strncmp(buf, "ф", 2) == 0 || std::strncmp(buf, "Ф", 2) == 0)
-            return Action::MoveLeft;
-        if (std::strncmp(buf, "в", 2) == 0 || std::strncmp(buf, "В", 2) == 0)
-            return Action::MoveRight;
-        if (std::strncmp(buf, "к", 2) == 0 || std::strncmp(buf, "К", 2) == 0)
-            return Action::Restart;
+        if (std::strncmp(buf, "ц", 2) == 0 || std::strncmp(buf, "Ц", 2) == 0) return Action::MoveUp;
+        if (std::strncmp(buf, "ы", 2) == 0 || std::strncmp(buf, "Ы", 2) == 0) return Action::MoveDown;
+        if (std::strncmp(buf, "ф", 2) == 0 || std::strncmp(buf, "Ф", 2) == 0) return Action::MoveLeft;
+        if (std::strncmp(buf, "в", 2) == 0 || std::strncmp(buf, "В", 2) == 0) return Action::MoveRight;
+        if (std::strncmp(buf, "к", 2) == 0 || std::strncmp(buf, "К", 2) == 0) return Action::Restart;
     }
 
     if (n == 3 && buf[0] == 27 && buf[1] == '[')
     {
         switch (buf[2])
         {
-        case 'A':
-            return Action::MoveUp;
-        case 'B':
-            return Action::MoveDown;
-        case 'D':
-            return Action::MoveLeft;
-        case 'C':
-            return Action::MoveRight;
+        case 'A': return Action::MoveUp;
+        case 'B': return Action::MoveDown;
+        case 'D': return Action::MoveLeft;
+        case 'C': return Action::MoveRight;
         }
     }
 
     return Action::None;
+#endif
 }
