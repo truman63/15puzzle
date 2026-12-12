@@ -1,0 +1,240 @@
+#include "ConsoleUI.hpp"
+#include <iostream>
+#include <iomanip>
+#include <algorithm>
+#include <unistd.h>
+#include <sys/ioctl.h>
+#include <cstring>
+
+ConsoleUI::ConsoleUI()
+{
+    updateSize();
+
+    tcgetattr(STDIN_FILENO, &origTermios_);
+    termios raw = origTermios_;
+    raw.c_lflag &= ~(ECHO | ICANON);
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
+
+    std::cout << "\033[?1049h\033[?25l" << std::flush;
+}
+
+ConsoleUI::~ConsoleUI()
+{
+    std::cout << "\033[?25h\033[?1049l" << std::flush;
+
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &origTermios_);
+}
+
+void ConsoleUI::clear() const
+{
+    std::cout << "\033[2J\033[H" << std::flush;
+}
+
+void ConsoleUI::render(const Game &game) const
+{
+    clear();
+
+    for (int r = 0; r < height_; ++r)
+    {
+        for (int c = 0; c < width_; ++c)
+        {
+            if (r == 0 || r == height_ - 1 || c <= 1 || c >= width_ - 2)
+            {
+                std::cout << "█";
+            }
+            else
+            {
+                std::cout << " ";
+            }
+        }
+        if (r < height_ - 1)
+            std::cout << "\n";
+    }
+
+    const int tileH = 3;
+    const int tileW = 6;
+    const int gapH = 1;
+    const int gapW = 2;
+
+    const int totalH = Game::SIZE * tileH + (Game::SIZE - 1) * gapH;
+    const int totalW = Game::SIZE * tileW + (Game::SIZE - 1) * gapW;
+
+    const int startR = std::max(2, (height_ - totalH) / 2 + 1);
+    const int startC = std::max(3, (width_ - totalW) / 2 + 1);
+
+    for (int r = 0; r < Game::SIZE; ++r)
+    {
+        for (int c = 0; c < Game::SIZE; ++c)
+        {
+            int val = game.getTile(r, c);
+            int top = startR + r * (tileH + gapH);
+            int left = startC + c * (tileW + gapW);
+
+            bool isCursor = (r == game.getCursorRow() && c == game.getCursorCol());
+            bool isSelected = isCursor && (game.getSelectionState() == SelectionState::Selected);
+
+            const char *style = "\033[7m";
+            if (isSelected)
+            {
+                style = "\033[42;30m";
+            }
+            else if (isCursor)
+            {
+                style = "\033[46;30m";
+            }
+
+            for (int dy = 0; dy < tileH; ++dy)
+            {
+                std::cout << "\033[" << (top + dy) << ";" << left << "H";
+
+                if (val == 0 && !isCursor)
+                {
+                    std::cout << std::string(tileW, ' ');
+                }
+                else if (dy == tileH / 2)
+                {
+                    std::cout << style;
+                    if (val == 0)
+                    {
+                        std::cout << std::string(tileW, ' ');
+                    }
+                    else
+                    {
+                        std::cout << std::setw(tileW / 2 + 1) << val
+                                  << std::string(tileW - (tileW / 2 + 1), ' ');
+                    }
+                    std::cout << "\033[0m";
+                }
+                else
+                {
+                    std::cout << style << std::string(tileW, ' ') << "\033[0m";
+                }
+            }
+        }
+    }
+
+    int hintRow = startR + totalH + 2;
+    if (hintRow < height_ - 1)
+    {
+        if (game.isSolved())
+        {
+            std::string winMsg = " ПОБЕДА! R — заново | Esc — выход ";
+            int winCol = std::max(3, (width_ - static_cast<int>(winMsg.size()) / 2) / 2);
+            std::cout << "\033[" << hintRow << ";" << winCol << "H"
+                      << "\033[42;30m" << winMsg << "\033[0m";
+        }
+        else
+        {
+            std::string status = (game.getSelectionState() == SelectionState::Selected)
+                                     ? "[КУБИК ВЫБРАН] WASD — сдвинуть | Enter — отмена | R — рестарт | Esc — выход"
+                                     : "[НАВИГАЦИЯ]    WASD — курсор   | Enter — выбор  | R — рестарт | Esc — выход";
+
+            int hintCol = std::max(3, (width_ - static_cast<int>(status.size()) / 2) / 2);
+            std::cout << "\033[" << hintRow << ";" << hintCol << "H" << status;
+        }
+    }
+
+    std::cout << std::flush;
+}
+
+void ConsoleUI::updateSize()
+{
+    winsize w{};
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0 && w.ws_col > 0 && w.ws_row > 0)
+    {
+        width_ = w.ws_col;
+        height_ = w.ws_row;
+    }
+}
+
+int ConsoleUI::getHeight() const
+{
+    return height_;
+}
+
+int ConsoleUI::getWidth() const
+{
+    return width_;
+}
+
+void ConsoleUI::log() const
+{
+    int width_ = getWidth();
+    int height_ = getHeight();
+    std::cout << height_ << "  - " << width_;
+}
+
+Action ConsoleUI::readAction() const
+{
+    char buf[8] = {0};
+    ssize_t n = read(STDIN_FILENO, buf, sizeof(buf) - 1);
+
+    if (n <= 0)
+    {
+        return Action::None;
+    }
+
+    if (n == 1 && buf[0] == 27)
+    {
+        return Action::Quit;
+    }
+
+    if (n == 1 && (buf[0] == '\n' || buf[0] == '\r'))
+    {
+        return Action::Select;
+    }
+
+    if (n == 1)
+    {
+        switch (buf[0])
+        {
+        case 'w':
+        case 'W':
+            return Action::MoveUp;
+        case 's':
+        case 'S':
+            return Action::MoveDown;
+        case 'a':
+        case 'A':
+            return Action::MoveLeft;
+        case 'd':
+        case 'D':
+            return Action::MoveRight;
+        case 'r':
+        case 'R':
+            return Action::Restart;
+        }
+    }
+
+    if (n == 2)
+    {
+        if (std::strncmp(buf, "ц", 2) == 0 || std::strncmp(buf, "Ц", 2) == 0)
+            return Action::MoveUp;
+        if (std::strncmp(buf, "ы", 2) == 0 || std::strncmp(buf, "Ы", 2) == 0)
+            return Action::MoveDown;
+        if (std::strncmp(buf, "ф", 2) == 0 || std::strncmp(buf, "Ф", 2) == 0)
+            return Action::MoveLeft;
+        if (std::strncmp(buf, "в", 2) == 0 || std::strncmp(buf, "В", 2) == 0)
+            return Action::MoveRight;
+        if (std::strncmp(buf, "к", 2) == 0 || std::strncmp(buf, "К", 2) == 0)
+            return Action::Restart;
+    }
+
+    if (n == 3 && buf[0] == 27 && buf[1] == '[')
+    {
+        switch (buf[2])
+        {
+        case 'A':
+            return Action::MoveUp;
+        case 'B':
+            return Action::MoveDown;
+        case 'D':
+            return Action::MoveLeft;
+        case 'C':
+            return Action::MoveRight;
+        }
+    }
+
+    return Action::None;
+}
