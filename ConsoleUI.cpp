@@ -3,16 +3,44 @@
 #include <iomanip>
 #include <algorithm>
 #include <cstring>
+#include <csignal>
+#include <cstdlib>
 
 #ifdef _WIN32
-#include <conio.h>
+    #include <conio.h>
+    DWORD ConsoleUI::origOutMode_ = 0;
+    DWORD ConsoleUI::origInMode_ = 0;
+
+    BOOL WINAPI ConsoleUI::consoleHandler(DWORD signal) {
+        if (signal == CTRL_C_EVENT || signal == CTRL_CLOSE_EVENT) {
+            restoreTerminal();
+            std::_Exit(0);
+        }
+        return FALSE;
+    }
 #else
-#include <unistd.h>
-#include <sys/ioctl.h>
+    #include <unistd.h>
+    #include <sys/ioctl.h>
+    termios ConsoleUI::origTermios_{};
+
+    void ConsoleUI::signalHandler(int) {
+        restoreTerminal();
+        std::_Exit(0);
+    }
 #endif
 
-ConsoleUI::ConsoleUI()
-{
+void ConsoleUI::restoreTerminal() {
+    std::cout << "\033[?25h\033[?1049l" << std::flush;
+
+#ifdef _WIN32
+    SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), origOutMode_);
+    SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), origInMode_);
+#else
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &origTermios_);
+#endif
+}
+
+ConsoleUI::ConsoleUI() {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
@@ -24,28 +52,26 @@ ConsoleUI::ConsoleUI()
     GetConsoleMode(hIn, &origInMode_);
 
     SetConsoleMode(hOut, origOutMode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    SetConsoleMode(hIn, origInMode_ & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT));
+    // Оставляем ENABLE_PROCESSED_INPUT, чтобы Windows перехватывала Ctrl+C как событие
+    SetConsoleMode(hIn, (origInMode_ & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT)) | ENABLE_PROCESSED_INPUT);
+
+    SetConsoleCtrlHandler(consoleHandler, TRUE);
 #else
     tcgetattr(STDIN_FILENO, &origTermios_);
     termios raw = origTermios_;
     raw.c_lflag &= ~(ECHO | ICANON);
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
+
+    std::signal(SIGINT, signalHandler);
+    std::signal(SIGTERM, signalHandler);
 #endif
 
     updateSize();
     std::cout << "\033[?1049h\033[?25l" << std::flush;
 }
 
-ConsoleUI::~ConsoleUI()
-{
-    std::cout << "\033[?25h\033[?1049l" << std::flush;
-
-#ifdef _WIN32
-    SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), origOutMode_);
-    SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), origInMode_);
-#else
-    tcsetattr(STDIN_FILENO, TCSAFLUSH, &origTermios_);
-#endif
+ConsoleUI::~ConsoleUI() {
+    restoreTerminal();
 }
 
 void ConsoleUI::clear() const

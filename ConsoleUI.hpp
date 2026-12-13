@@ -17,19 +17,18 @@ public:
     void clear() const;
     Action readAction() const;
 
-    int getWidth() const;
-    int getHeight() const;
-    void log() const;
-
 private:
 #ifdef _WIN32
-    DWORD origOutMode_ = 0;
-    DWORD origInMode_ = 0;
+    static DWORD origOutMode_;
+    static DWORD origInMode_;
+    static BOOL WINAPI consoleHandler(DWORD signal);
 #else
-    termios origTermios_{};
+    static termios origTermios_;
+    static void signalHandler(int signum);
 #endif
     int width_ = 80;
     int height_ = 24;
 
     void updateSize();
+    static void restoreTerminal();
 };
