@@ -184,16 +184,6 @@ void ConsoleUI::updateSize()
 #endif
 }
 
-int ConsoleUI::getHeight() const
-{
-    return height_;
-}
-
-int ConsoleUI::getWidth() const
-{
-    return width_;
-}
-
 Action ConsoleUI::readAction() const
 {
 #ifdef _WIN32

@@ -72,7 +72,7 @@ void Game::selectTile()
     }
 }
 
-void Game::diselectTile()
+void Game::deselectTile()
 {
     selectionState_ = SelectionState::None;
 }
@@ -140,7 +140,7 @@ void Game::handleSelected(Action action)
         shiftTile(0, 1);
         break;
     case Action::Select:
-        diselectTile();
+        deselectTile();
         break;
     default:
         break;
@@ -175,7 +175,7 @@ void Game::shiftTile(int dRow, int dCol)
         cursorRow_ = newPosRow;
         cursorCol_ = newPosCol;
 
-        diselectTile();
+        deselectTile();
     }
 }
 

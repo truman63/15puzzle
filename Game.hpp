@@ -33,7 +33,7 @@ private:
     void handleSelected(Action action);
 
     void selectTile();
-    void diselectTile();
+    void deselectTile();
     void updatePos(int dRow, int dCol);
     void shiftTile(int dRow, int dCol);
     void createMap();
