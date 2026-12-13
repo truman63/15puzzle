@@ -5,10 +5,10 @@
 #include <cstring>
 
 #ifdef _WIN32
-    #include <conio.h>
+#include <conio.h>
 #else
-    #include <unistd.h>
-    #include <sys/ioctl.h>
+#include <unistd.h>
+#include <sys/ioctl.h>
 #endif
 
 ConsoleUI::ConsoleUI()
@@ -194,11 +194,6 @@ int ConsoleUI::getWidth() const
     return width_;
 }
 
-void ConsoleUI::log() const
-{
-    std::cout << height_ << "  - " << width_;
-}
-
 Action ConsoleUI::readAction() const
 {
 #ifdef _WIN32
@@ -209,27 +204,41 @@ Action ConsoleUI::readAction() const
     if (ch == '\r' || ch == '\n')
         return Action::Select;
 
-    // Стрелки в Windows (_getch возвращает 0 или 224, затем код стрелки)
     if (ch == 0 || ch == 224)
     {
         int arrow = _getch();
         switch (arrow)
         {
-        case 72: return Action::MoveUp;
-        case 80: return Action::MoveDown;
-        case 75: return Action::MoveLeft;
-        case 77: return Action::MoveRight;
-        default: return Action::None;
+        case 72:
+            return Action::MoveUp;
+        case 80:
+            return Action::MoveDown;
+        case 75:
+            return Action::MoveLeft;
+        case 77:
+            return Action::MoveRight;
+        default:
+            return Action::None;
         }
     }
 
     switch (ch)
     {
-    case 'w': case 'W': return Action::MoveUp;
-    case 's': case 'S': return Action::MoveDown;
-    case 'a': case 'A': return Action::MoveLeft;
-    case 'd': case 'D': return Action::MoveRight;
-    case 'r': case 'R': return Action::Restart;
+    case 'w':
+    case 'W':
+        return Action::MoveUp;
+    case 's':
+    case 'S':
+        return Action::MoveDown;
+    case 'a':
+    case 'A':
+        return Action::MoveLeft;
+    case 'd':
+    case 'D':
+        return Action::MoveRight;
+    case 'r':
+    case 'R':
+        return Action::Restart;
     }
 
     return Action::None;
@@ -250,31 +259,50 @@ Action ConsoleUI::readAction() const
     {
         switch (buf[0])
         {
-        case 'w': case 'W': return Action::MoveUp;
-        case 's': case 'S': return Action::MoveDown;
-        case 'a': case 'A': return Action::MoveLeft;
-        case 'd': case 'D': return Action::MoveRight;
-        case 'r': case 'R': return Action::Restart;
+        case 'w':
+        case 'W':
+            return Action::MoveUp;
+        case 's':
+        case 'S':
+            return Action::MoveDown;
+        case 'a':
+        case 'A':
+            return Action::MoveLeft;
+        case 'd':
+        case 'D':
+            return Action::MoveRight;
+        case 'r':
+        case 'R':
+            return Action::Restart;
         }
     }
 
     if (n == 2)
     {
-        if (std::strncmp(buf, "ц", 2) == 0 || std::strncmp(buf, "Ц", 2) == 0) return Action::MoveUp;
-        if (std::strncmp(buf, "ы", 2) == 0 || std::strncmp(buf, "Ы", 2) == 0) return Action::MoveDown;
-        if (std::strncmp(buf, "ф", 2) == 0 || std::strncmp(buf, "Ф", 2) == 0) return Action::MoveLeft;
-        if (std::strncmp(buf, "в", 2) == 0 || std::strncmp(buf, "В", 2) == 0) return Action::MoveRight;
-        if (std::strncmp(buf, "к", 2) == 0 || std::strncmp(buf, "К", 2) == 0) return Action::Restart;
+        if (std::strncmp(buf, "ц", 2) == 0 || std::strncmp(buf, "Ц", 2) == 0)
+            return Action::MoveUp;
+        if (std::strncmp(buf, "ы", 2) == 0 || std::strncmp(buf, "Ы", 2) == 0)
+            return Action::MoveDown;
+        if (std::strncmp(buf, "ф", 2) == 0 || std::strncmp(buf, "Ф", 2) == 0)
+            return Action::MoveLeft;
+        if (std::strncmp(buf, "в", 2) == 0 || std::strncmp(buf, "В", 2) == 0)
+            return Action::MoveRight;
+        if (std::strncmp(buf, "к", 2) == 0 || std::strncmp(buf, "К", 2) == 0)
+            return Action::Restart;
     }
 
     if (n == 3 && buf[0] == 27 && buf[1] == '[')
     {
         switch (buf[2])
         {
-        case 'A': return Action::MoveUp;
-        case 'B': return Action::MoveDown;
-        case 'D': return Action::MoveLeft;
-        case 'C': return Action::MoveRight;
+        case 'A':
+            return Action::MoveUp;
+        case 'B':
+            return Action::MoveDown;
+        case 'D':
+            return Action::MoveLeft;
+        case 'C':
+            return Action::MoveRight;
         }
     }
 
