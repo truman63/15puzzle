@@ -15,10 +15,8 @@ public:
     int getCursorRow() const { return cursorRow_; };
     int getCursorCol() const { return cursorCol_; };
 
-    SelectionState getSelectionState() const { return selectionState_; };
 
 private:
-    SelectionState selectionState_ = SelectionState::None;
     int cursorRow_ = 0;
     int cursorCol_ = 0;
     std::array<std::array<int, SIZE>, SIZE> board_ = {{
@@ -30,11 +28,8 @@ private:
     
     
     void handleNavigation(Action action);
-    void handleSelected(Action action);
 
-    void selectTile();
-    void deselectTile();
+    void swapTile();
     void updatePos(int dRow, int dCol);
-    void shiftTile(int dRow, int dCol);
     void createMap();
 };

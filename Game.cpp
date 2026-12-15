@@ -12,7 +12,6 @@ void Game::restart()
     createMap();
     cursorRow_ = 0;
     cursorCol_ = 0;
-    selectionState_ = SelectionState::None;
 }
 
 void Game::createMap()
@@ -56,26 +55,31 @@ int Game::getTile(int row, int col) const
     return board_[row][col];
 }
 
-void Game::selectTile()
+void Game::swapTile()
 {
     if (board_[cursorRow_][cursorCol_] == 0)
     {
         return;
     }
 
-    if ((cursorRow_ - 1 >= 0 && board_[cursorRow_ - 1][cursorCol_] == 0) ||
-        (cursorRow_ + 1 < SIZE && board_[cursorRow_ + 1][cursorCol_] == 0) ||
-        (cursorCol_ - 1 >= 0 && board_[cursorRow_][cursorCol_ - 1] == 0) ||
-        (cursorCol_ + 1 < SIZE && board_[cursorRow_][cursorCol_ + 1] == 0))
+    const int dRow[4] = {-1, 1, 0, 0};
+    const int dCol[4] = {0, 0, -1, 1};
+
+    for (int i = 0; i < 4; ++i)
     {
-        selectionState_ = SelectionState::Selected;
+        int nr = cursorRow_ + dRow[i];
+        int nc = cursorCol_ + dCol[i];
+
+        if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board_[nr][nc] == 0)
+        {
+            std::swap(board_[cursorRow_][cursorCol_], board_[nr][nc]);
+            cursorRow_ = nr;
+            cursorCol_ = nc;
+            return;
+        }
     }
 }
 
-void Game::deselectTile()
-{
-    selectionState_ = SelectionState::None;
-}
 
 void Game::handleAction(Action action)
 {
@@ -89,14 +93,7 @@ void Game::handleAction(Action action)
         return;
     }
 
-    if (selectionState_ == SelectionState::None)
-    {
-        handleNavigation(action);
-    }
-    else if (selectionState_ == SelectionState::Selected)
-    {
-        handleSelected(action);
-    }
+    handleNavigation(action);
 }
 
 void Game::handleNavigation(Action action)
@@ -115,32 +112,8 @@ void Game::handleNavigation(Action action)
     case Action::MoveRight:
         updatePos(0, 1);
         break;
-    case Action::Select:
-        selectTile();
-        break;
-    default:
-        break;
-    }
-}
-
-void Game::handleSelected(Action action)
-{
-    switch (action)
-    {
-    case Action::MoveDown:
-        shiftTile(1, 0);
-        break;
-    case Action::MoveUp:
-        shiftTile(-1, 0);
-        break;
-    case Action::MoveLeft:
-        shiftTile(0, -1);
-        break;
-    case Action::MoveRight:
-        shiftTile(0, 1);
-        break;
-    case Action::Select:
-        deselectTile();
+    case Action::Swap:
+        swapTile();
         break;
     default:
         break;
@@ -160,24 +133,6 @@ void Game::updatePos(int dRow, int dCol)
     }
 }
 
-void Game::shiftTile(int dRow, int dCol)
-{
-    int newPosRow = cursorRow_ + dRow;
-    int newPosCol = cursorCol_ + dCol;
-
-    if (newPosRow >= 0 && newPosRow < Game::SIZE &&
-        newPosCol >= 0 && newPosCol < Game::SIZE)
-    {
-        if (board_[newPosRow][newPosCol] != 0)
-            return;
-
-        std::swap(board_[cursorRow_][cursorCol_], board_[newPosRow][newPosCol]);
-        cursorRow_ = newPosRow;
-        cursorCol_ = newPosCol;
-
-        deselectTile();
-    }
-}
 
 bool Game::isSolved() const
 {

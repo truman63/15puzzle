@@ -120,17 +120,8 @@ void ConsoleUI::render(const Game &game) const
             int left = startC + c * (tileW + gapW);
 
             bool isCursor = (r == game.getCursorRow() && c == game.getCursorCol());
-            bool isSelected = isCursor && (game.getSelectionState() == SelectionState::Selected);
 
-            const char *style = "\033[7m";
-            if (isSelected)
-            {
-                style = "\033[42;30m";
-            }
-            else if (isCursor)
-            {
-                style = "\033[46;30m";
-            }
+            const char *style = isCursor ? "\033[46;30m" : "\033[7m";
 
             for (int dy = 0; dy < tileH; ++dy)
             {
@@ -174,9 +165,7 @@ void ConsoleUI::render(const Game &game) const
         }
         else
         {
-            std::string status = (game.getSelectionState() == SelectionState::Selected)
-                                     ? "[КУБИК ВЫБРАН] WASD — сдвинуть | Enter — отмена | R — рестарт | Esc — выход"
-                                     : "[НАВИГАЦИЯ]    WASD — курсор   | Enter — выбор  | R — рестарт | Esc — выход";
+            std::string status = "[НАВИГАЦИЯ]    WASD — курсор   | Enter — сдвинуть  | R — рестарт | Esc — выход";
 
             int hintCol = std::max(3, (width_ - static_cast<int>(status.size()) / 2) / 2);
             std::cout << "\033[" << hintRow << ";" << hintCol << "H" << status;
@@ -218,7 +207,7 @@ Action ConsoleUI::readAction() const
     if (ch == 27)
         return Action::Quit;
     if (ch == '\r' || ch == '\n')
-        return Action::Select;
+        return Action::Swap;
 
     if (ch == 0 || ch == 224)
     {
@@ -269,7 +258,7 @@ Action ConsoleUI::readAction() const
         return Action::Quit;
 
     if (n == 1 && (buf[0] == '\n' || buf[0] == '\r'))
-        return Action::Select;
+        return Action::Swap;
 
     if (n == 1)
     {
