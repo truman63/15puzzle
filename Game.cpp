@@ -73,8 +73,8 @@ void Game::swapTile()
         if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board_[nr][nc] == 0)
         {
             std::swap(board_[cursorRow_][cursorCol_], board_[nr][nc]);
-            cursorRow_ = nr;
-            cursorCol_ = nc;
+            // cursorRow_ = nr;
+            // cursorCol_ = nc;
             return;
         }
     }
